@@ -1,0 +1,13 @@
+{
+  "viewerOnly": true,
+  "tracks": [
+    {
+      "title": "Название песни",
+      "artist": "Исполнитель",
+      "video": "video/pesnya1.mp4",
+      "audio": "music/pesnya1.mp3",
+      "lyrics": "lyrics/pesnya1.json",
+      "hi": "#ff1f3d"
+    }
+  ]
+}

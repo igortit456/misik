@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Anime Edit Studio</title>
+<style>
+:root{--red:#ff1f3d;--gray:#17171b;--mute:#85858f}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font:15px system-ui,sans-serif}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:auto;padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left))}
+#stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:center;padding:6px 0}
+canvas{max-width:100%;max-height:100%;aspect-ratio:9/16;border-radius:14px;box-shadow:0 0 40px #ff1f3d26;background:#000}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row>span{font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px}
+input[type=range]{flex:1;min-width:0;accent-color:var(--red);height:32px}
+button,.file,select{min-height:44px;min-width:44px;border:0;border-radius:12px;background:var(--gray);color:#fff;font:600 14px system-ui;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+button.on,.red{background:var(--red)}
+.grow{flex:1;min-width:0}
+#panel{flex:none;height:24dvh;overflow-y:auto;overflow-x:hidden}
+.tab{display:none}.tab.show{display:block}
+label.opt{display:flex;gap:10px;align-items:center;min-height:44px}
+label.opt>b{width:92px;font-weight:500;color:var(--mute)}
+.file input{display:none}
+textarea,input[type=text],input[type=number]{width:100%;min-width:0;background:var(--gray);color:#fff;border:1px solid #2a2a31;border-radius:10px;padding:10px;font:16px system-ui}
+.line{border-left:3px solid var(--red);padding-left:8px;margin:12px 0}
+input[type=color]{width:60px;height:40px;border:0;background:none}
+p{color:var(--mute);font-size:12px;line-height:1.4;margin:6px 0}
+.hide #panel,.hide #tabs{display:none}
+#stage{position:relative}video{position:absolute;width:64px;height:36px;left:calc(50% - 32px);top:50%;pointer-events:none}canvas{position:relative;z-index:1}
+@media(max-height:700px){#panel{height:22dvh}button,.file,select{min-height:38px}}
+@media(orientation:landscape){#app{max-width:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;column-gap:10px}#stage{grid-row:1/4;height:100%}#panel{height:auto;min-height:0}}
+#exit{display:none;position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 8px);z-index:5;opacity:.7}.only #exit{display:inline-flex}#app.only{display:flex;max-width:none}.only>:not(#stage){display:none}.only #stage{flex:1;height:100%}.only canvas{width:100%;height:100%;object-fit:contain;box-shadow:none}
+@media(orientation:portrait){.only canvas.wide{position:fixed;left:50%;top:50%;width:min(100dvh,177.7dvw);height:auto;max-width:none;max-height:none;transform:translate(-50%,-50%) rotate(90deg);border-radius:0}}
+.trk{display:block;width:100%;text-align:left;margin:8px 0;padding:14px;min-height:64px;background:linear-gradient(135deg,#22161a,#121216);border-left:4px solid var(--red)}.trk b{display:block;font-size:17px}.trk small{color:var(--mute);font-weight:500}
+</style>
+</head>
+<body>
+<div id="warn" style="position:fixed;inset:0;z-index:9;background:#000;padding:40px 24px;font-size:18px;line-height:1.5">⚠️ Скрипты не запущены, поэтому кнопки не работают. Это окно предпросмотра. Откройте файл в Safari или Chrome.</div>
+<div id="app">
+ <div id="stage"><button id="exit" aria-label="Выйти">✕</button><video id="v" muted playsinline webkit-playsinline preload="auto"></video><canvas id="cv" width="720" height="1280"></canvas></div>
+ <div id="player">
+  <div class="row"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Перемотка"><span id="dur">0:00</span></div>
+  <div class="row">
+   <button id="play" class="red grow">▶ Play</button>
+   <span>🔊</span><input type="range" id="vol" min="0" max="1" step=".01" aria-label="Громкость">
+   <button id="hideBtn" aria-label="Скрыть панель">▾</button>
+   <button id="full" aria-label="Полный экран">⛶</button>
+  </div>
+ </div>
+ <div class="row" id="tabs"><button class="grow on" data-t="0">Каталог</button><button class="grow" data-t="1">Файлы</button><button class="grow" data-t="2">Видео</button><button class="grow" data-t="3">Текст</button><button class="grow" data-t="4">Стиль</button></div>
+ <div id="panel">
+  <div class="tab show"><p id="catmsg" style="color:#fff;font-size:14px">Загружаю каталог…</p><div id="cat"></div></div>
+  <div class="tab">
+   <div class="row"><label class="file grow red">🎬 Видео<input type="file" id="vf" accept="video/*"></label><label class="file grow red">🎵 Музыка<input type="file" id="af" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg"></label></div>
+   <p id="msg" style="color:#fff"></p><p id="names">Выберите аниме-видео и трек (музыку можно взять и из видеофайла). Файлы остаются на телефоне.</p>
+   <div class="row"><button id="exp" class="grow">⏺ Экспорт видео</button><button id="reset">Сброс</button></div>
+   <div id="result"></div>
+   <p>Экспорт идёт в реальном времени: не сворачивайте браузер и не гасите экран. MP4 получится, только если браузер умеет его записывать, иначе WebM.</p>
+  </div>
+  <div class="tab">
+   <label class="opt"><b>Масштаб</b><input type="range" data-k="zoom" min=".5" max="3" step=".01"></label>
+   <label class="opt"><b>Влево-вправо</b><input type="range" data-k="x" min="-1" max="1" step=".01"></label>
+   <label class="opt"><b>Вверх-вниз</b><input type="range" data-k="y" min="-1" max="1" step=".01"></label>
+   <label class="opt"><b>Кадр</b><select data-k="fit" class="grow"><option value="cover">Заполнить (cover)</option><option value="contain">Целиком (contain)</option></select></label>
+   <label class="opt"><input type="checkbox" data-k="loop">Зациклить видео</label>
+   <label class="opt"><input type="checkbox" data-k="bw">Чёрно-белый фильтр</label>
+  </div>
+  <div class="tab">
+   <div class="line" style="margin-top:0"><button id="live" class="red" style="width:100%">🎙 Слушать песню и писать субтитры</button>
+   <p>Без скачивания моделей. Песня играет, браузер её слышит и записывает слова с точным временем. Включите звук на динамике телефона погромче, без наушников, и разрешите микрофон. Лучше работает, когда вокал чёткий.</p>
+   <label class="opt"><b>Сдвиг <span id="offv">0</span> с</b><input type="range" data-k="off" min="-3" max="3" step=".05"></label>
+   <p>Субтитры отстают? Двигайте вправо, и строки появятся раньше. Влево, если слишком рано.</p>
+   <button id="asr" style="width:100%;margin-top:8px" class="red" style="width:100%">✨ Модель (тяжёлая, точнее для чёткой речи)</button>
+   <div class="row"><select id="lang" class="grow"><option value="russian">Язык: русский</option><option value="english">Язык: английский</option><option value="japanese">Язык: японский</option><option value="">Язык: определить сам</option></select><select id="mdl" class="grow"><option value="tiny">Лёгкая (~40 МБ)</option><option value="base">Средняя (~80 МБ)</option><option value="small">Точная (~250 МБ)</option></select></div><div class="row"><select id="span" class="grow"><option value="30">Первые 30 секунд</option><option value="60">Первые 60 секунд</option><option value="120">Первые 2 минуты</option><option value="0">Весь трек</option></select></div>
+   <p id="asrmsg">Нужны музыка и интернет (модель скачается один раз). На iPhone берите «Лёгкую» и 30 секунд, иначе Safari может закрыть вкладку из-за памяти. Распознавание неидеальное, строки проверьте.</p></div>
+   <div class="row"><button id="dl" class="grow">💾 Скачать</button><button id="cp" class="grow">📋 Копировать</button><label class="file grow">📂 Загрузить<input type="file" id="lf" accept=".json,.lrc,.txt,application/json,text/plain"></label></div>
+   <p>Готовые субтитры (.json) или текст с метками времени (.lrc) можно загрузить сюда. Скачанный файл кладите на сайт рядом с видео.</p>
+   <textarea id="bulk" rows="3" placeholder="Вставьте весь текст песни, каждая строка отдельно"></textarea>
+   <div class="row"><button id="split" class="grow">Разбить на строки</button><button id="add">+ Строка</button></div>
+   <button id="tap" class="red" style="width:100%">👆 Отметить начало следующей строки</button>
+   <p>Для точного тайминга: включите музыку и жмите эту кнопку в начале каждой строки. Слова внутри строки подсвечиваются по расчёту их длины.</p>
+   <div id="lines"></div>
+  </div>
+  <div class="tab">
+   <label class="opt"><b>Акцент</b><input type="color" data-k="hi"></label>
+   <label class="opt"><b>Текст</b><input type="color" data-k="color"></label>
+   <label class="opt"><b>Размер</b><input type="range" data-k="size" min="34" max="80"></label>
+   <label class="opt"><b>Положение</b><select data-k="pos" class="grow"><option value=".2">Сверху</option><option value=".45">По центру</option><option value=".66">Снизу</option></select></label>
+   <label class="opt"><b>Затемнение</b><input type="range" data-k="dim" min="0" max=".85" step=".01"></label>
+   <label class="opt"><input type="checkbox" data-k="flash">Затемнение между строками</label>
+   <label class="opt"><input type="checkbox" data-k="ui">Как в референсе 16:9 (выкл: вертикальное 9:16)</label>
+  </div>
+ </div>
+</div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const cv=$('#cv'),g=cv.getContext('2d'),v=$('#v'),a={dataset:{},paused:true,pos:0,vol:.9,
+ get src(){return buf?'buffer':''},
+ get duration(){return buf?buf.duration:NaN},
+ get currentTime(){return this.paused?this.pos:Math.min(buf.duration,this.pos+ac.currentTime-this.at)},
+ set currentTime(t){const p=!this.paused;this.pause();this.pos=t;if(p)this.play()},
+ set volume(x){this.vol=x;if(this.gain)this.gain.gain.value=x},
+ play(){
+  context().resume();
+  if(!this.gain){this.gain=ac.createGain();this.gain.gain.value=this.vol;this.gain.connect(ac.destination)}
+  const n=this.node=ac.createBufferSource();n.buffer=buf;n.connect(this.gain);
+  if(this.pos>=buf.duration-.05)this.pos=0;
+  this.at=ac.currentTime;this.paused=false;n.start(0,this.pos);
+  n.onended=()=>{if(this.node===n&&!this.paused){this.paused=true;this.pos=0;v.pause()}};
+  return Promise.resolve();
+ },
+ pause(){if(this.paused)return;this.pos=this.currentTime;this.paused=true;this.node.stop();v.pause()}
+};
+const KEY='animeEdit2';
+const DEF={zoom:1,x:0,y:0,fit:'cover',loop:true,bw:false,hi:'#ff1f3d',color:'#ffffff',size:50,pos:'.66',dim:.3,flash:true,ui:true,vol:.9,off:0,lines:[
+ {s:0,e:4,t:'загрузи своё видео'},{s:4,e:8,t:'добавь любимый трек'},{s:8,e:12,t:'и напиши свой текст'}]};
+let S=structuredClone(DEF);
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let ac,buf=null,rec=null,t0=0;
+$('#warn').remove();
+try{navigator.audioSession.type='playback'}catch(e){} // звук даже в беззвучном режиме iPhone
+const say=m=>$('#msg').textContent=m;
+window.onerror=m=>say('Ошибка: '+m);
+const context=()=>{const C=window.AudioContext||window.webkitAudioContext;if(!ac&&C)ac=new C();return ac};
+const playing=()=>!!rec||(a.src?!a.paused:!!v.src&&!v.paused);
+const now=()=>rec?Math.max(0,ac.currentTime-t0):a.src?a.currentTime:v.currentTime||0;
+const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+function toggle(){
+ if(rec)return;
+ const fail=e=>say('Не удалось воспроизвести: '+e.name);
+ if(a.src){if(a.paused){a.play().catch(fail);if(v.src)v.play().catch(fail)}else a.pause()}
+ else if(v.src)v.paused?v.play().catch(fail):v.pause();
+ else say('Сначала выберите файл во вкладке «Файлы»');
+}
+$('#play').onclick=toggle;cv.onclick=()=>{if(!rec&&(a.src||v.src))toggle()};
+a.onpause=()=>v.pause();
+a.onplay=()=>{if(v.src)v.play().catch(()=>{})};
+a.onended=()=>v.pause();
+const length=()=>a.src?a.duration:v.duration;
+$('#seek').oninput=e=>{const d=length();if(!d)return;const t=e.target.value/1000*d;if(a.src){a.currentTime=t;syncVideo(t)}else v.currentTime=t};
+function syncVideo(t){if(v.duration)v.currentTime=S.loop?t%v.duration:Math.min(t,v.duration-.05)}
+$('#vol').value=a.volume=S.vol;
+$('#vol').oninput=e=>{S.vol=a.volume=+e.target.value;save()};
+
+async function load(el,input){
+ const f=input.files[0];if(!f||rec)return;
+ a.pause();v.pause();input.value='';say('Загружаю…');
+ el.dataset.name=f.name.replace(/\.\w+$/,'').replace(/_+/g,' ');
+ $('#names').textContent=[v.dataset.name,a.dataset.name].filter(Boolean).join(' · ');
+ if(el===v){
+  vFile=f;v.muted=true;v.loop=S.loop;vStart=performance.now();
+  if(v.src.startsWith('blob:'))URL.revokeObjectURL(v.src);
+  v.src=URL.createObjectURL(f);v.load();startVideo();
+ }else{
+  buf=null;a.pos=0;
+  try{context();const data=await f.arrayBuffer();buf=await new Promise((ok,no)=>ac.decodeAudioData(data,ok,no));say('Музыка готова ✓ Нажмите Play')}
+  catch(e){say('Не получилось прочитать звук из этого файла. Попробуйте MP3 или M4A.')}
+ }
+}
+let vStart=0,vFile;
+function startVideo(){v.play().then(()=>{say('Видео готово ✓');setTimeout(()=>{if(a.paused&&!rec)v.pause()},400)}).catch(()=>{})}
+$('#vf').onchange=e=>load(v,e.target);$('#af').onchange=e=>load(a,e.target);
+v.onloadeddata=()=>say('Видео готово ✓');
+v.onerror=()=>{
+ if(vFile&&v.src.startsWith('blob:')){ // окно блокирует blob-ссылки: пробуем data-ссылку
+  const r=new FileReader();r.onload=()=>{v.src=r.result;v.load();startVideo()};r.readAsDataURL(vFile);
+ }else say('Это окно не открывает видео. Сохраните index.html и откройте его в Safari.');
+};
+$$('[data-k]').forEach(el=>{
+ const k=el.dataset.k,c=el.type==='checkbox';
+ el[c?'checked':'value']=S[k];
+ el.oninput=()=>{S[k]=c?el.checked:(el.type==='range'?+el.value:el.value);v.loop=S.loop;save()};
+});
+$$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('.tab').forEach((t,i)=>t.classList.toggle('show',i==b.dataset.t))});
+$('#hideBtn').onclick=e=>{e.target.textContent=$('#app').classList.toggle('hide')?'▴':'▾'};
+$('#full').onclick=()=>{
+ $('#app').classList.add('only');
+ document.documentElement.requestFullscreen?.().catch(()=>{});
+};
+$('#exit').onclick=()=>{$('#app').classList.remove('only');if(document.fullscreenElement)document.exitFullscreen()};
+// Редактор строк
+let tapIdx=0;
+function renderLines(){
+ const box=$('#lines');box.innerHTML='';
+ S.lines.forEach((l,i)=>{
+  const d=document.createElement('div');d.className='line';
+  d.innerHTML='<input type="text"><div class="row"><input type="number" step="0.1" min="0" aria-label="Начало, сек"><span>—</span><input type="number" step="0.1" min="0" aria-label="Конец, сек"><button title="Начало = сейчас">⏱</button><button title="Удалить">✕</button></div>';
+  const [t,s,e]=d.querySelectorAll('input'),[m,x]=d.querySelectorAll('button');
+  t.value=l.t;s.value=l.s;e.value=l.e;
+  t.oninput=()=>{l.t=t.value;save()};
+  s.onchange=()=>{l.s=Math.max(0,+s.value);if(l.e<=l.s)l.e=l.s+2;sortLines()};
+  e.onchange=()=>{l.e=Math.max(l.s+.2,+e.value);save();renderLines()};
+  m.onclick=()=>{l.s=+now().toFixed(1);if(l.e<=l.s)l.e=l.s+3;sortLines()};
+  x.onclick=()=>{S.lines.splice(i,1);save();renderLines()};
+  box.append(d);
+ });
+}
+function sortLines(){S.lines.sort((p,q)=>p.s-q.s);save();renderLines()}
+const dump=()=>JSON.stringify({off:S.off,lines:S.lines},null,1);
+$('#dl').onclick=()=>{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));l.download=(a.dataset.name||'subtitles')+'.json';l.click()};
+$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(dump());say('Субтитры скопированы')}catch(e){$('#bulk').value=dump();say('Скопируйте текст из поля ниже')}};
+$('#lf').onchange=async e=>{try{const j=parseLyrics(await e.target.files[0].text());S.lines=j.lines;if(j.off!=null)S.off=j.off;save();renderLines();say('Субтитры загружены: '+S.lines.length+' строк')}catch(x){say('Не получилось: '+x.message)}e.target.value=''};
+$('#add').onclick=()=>{const s=S.lines.length?S.lines.at(-1).e:0;S.lines.push({s,e:s+3,t:'новая строка'});save();renderLines()};
+function parseLRC(txt){
+ const raw=[];for(const ln of txt.split(/\r?\n/)){const m=ln.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);if(m)raw.push({s:+m[1]*60+ +m[2],t:m[3].trim()})}
+ const out=[];raw.forEach((r,i)=>{const n=raw[i+1];if(r.t)out.push({s:+r.s.toFixed(2),e:+(n?Math.min(n.s,r.s+8):r.s+4).toFixed(2),t:r.t})});
+ return out;
+}
+function parseLyrics(txt){
+ txt=txt.trim();
+ if(/^[\[{]/.test(txt)&&/"s"|"lines"/.test(txt)){const j=JSON.parse(txt);return Array.isArray(j)?{lines:j}:j}
+ const l=parseLRC(txt);if(l.length)return{lines:l};
+ throw new Error('не вижу ни JSON, ни .lrc с метками времени');
+}
+$('#split').onclick=()=>{
+ const raw=$('#bulk').value;
+ if(/\[\d+:\d+/.test(raw)){const l=parseLRC(raw);if(l.length){S.lines=l;save();renderLines();return}}
+ const t=$('#bulk').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!t.length)return;
+ const step=length()?length()/t.length:3;
+ S.lines=t.map((t,i)=>({t,s:+(i*step).toFixed(1),e:+((i+1)*step).toFixed(1)}));tapIdx=0;save();renderLines();
+};
+$('#tap').onclick=()=>{
+ if(!playing()){tapIdx=0;toggle();return}
+ const l=S.lines[tapIdx],t=+now().toFixed(1);if(!l)return;
+ if(tapIdx)S.lines[tapIdx-1].e=t;
+ l.s=t;l.e=t+4;tapIdx++;save();renderLines();
+};
+let armed=0;
+$('#reset').onclick=e=>{
+ if(Date.now()-armed>3000){armed=Date.now();e.target.textContent='Точно сбросить?';return}
+ try{localStorage.removeItem(KEY)}catch(x){}location.reload();
+};
+
+// Экспорт: запись canvas и звука
+$('#exp').onclick=async()=>{
+ if(rec){rec.stop();return}
+ if(!buf){say('Для экспорта сначала загрузите музыку');return}
+ if(!window.MediaRecorder||!cv.captureStream){say('Браузер не умеет записывать видео, используйте запись экрана');return}
+ a.pause();await context().resume();
+ const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const dest=ac.createMediaStreamDestination(),src=ac.createBufferSource(),stream=cv.captureStream(30),parts=[];
+ src.buffer=buf;src.connect(dest);src.connect(ac.destination);
+ dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+ const r=new MediaRecorder(stream,{...(type&&{mimeType:type}),videoBitsPerSecond:6e6});
+ r.ondataavailable=e=>e.data.size&&parts.push(e.data);
+ r.onstop=()=>{
+  rec=null;src.onended=null;try{src.stop()}catch(e){}v.pause();$('#exp').textContent='⏺ Экспорт видео';
+  const blob=new Blob(parts,{type:r.mimeType}),ext=r.mimeType.includes('mp4')?'mp4':'webm';
+  const l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download='anime-edit.'+ext;l.className='file red';l.textContent='⬇ Скачать '+ext.toUpperCase();
+  $('#result').replaceChildren(l);
+ };
+ src.onended=()=>r.state!=='inactive'&&r.stop();
+ syncVideo(0);if(v.src)v.play().catch(()=>{});
+ rec=r;t0=ac.currentTime;r.start(1000);src.start();
+ $('#exp').textContent='⏹ Остановить запись';
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)a.pause()});
+
+// Отрисовка: предпросмотр и есть итоговое видео
+let W=1280,H=720;
+function wrap(text,max){
+ const out=[[]];let w=0;
+ for(const word of text.split(/\s+/).filter(Boolean)){
+  const n=g.measureText(word+' ').width;
+  if(w+n>max&&out.at(-1).length){out.push([]);w=0}
+  out.at(-1).push(word);w+=n;
+ }
+ return out;
+}
+const F=(n,w=800)=>g.font=`${w} ${n}px system-ui,-apple-system,sans-serif`;
+let SC=1.25,DW=1024,DH=576;
+const rr=(x,y,w,h,r)=>{g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)};
+const text=(s,x,y,n,c='#fff',w=800,max)=>{F(n,w);g.fillStyle=c;g.fillText(s,x,y,max)};
+const short=(s,max)=>{if(g.measureText(s).width<=max)return s;while(s&&g.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'};
+const tri=(x,y,s,d)=>{g.beginPath();g.moveTo(x,y-s);g.lineTo(x+d*s*1.5,y);g.lineTo(x,y+s);g.fill()};
+function card(x,y,w,h,r=22){
+ g.save();g.shadowColor='#000c';g.shadowBlur=30*SC;g.shadowOffsetY=8*SC;
+ const f=g.createLinearGradient(0,y,0,y+h);f.addColorStop(0,'#26262b');f.addColorStop(1,'#0c0c0f');
+ rr(x,y,w,h,r);g.fillStyle=f;g.fill();g.restore();
+ const l=g.createLinearGradient(0,y,0,y+h);l.addColorStop(0,'#ffffff55');l.addColorStop(.5,'#ffffff12');l.addColorStop(1,'#ffffff30');
+ rr(x,y,w,h,r);g.lineWidth=1.4;g.strokeStyle=l;g.stroke();
+}
+function pill(x,y,w,h,fill,label,n,c){rr(x,y,w,h,h/2);g.fillStyle=fill;g.fill();g.textAlign='center';text(label,x+w/2,y+h/2+.5,n,c,800);g.textAlign='left'}
+const bars=new Array(16).fill(0);
+function spectrum(t){
+ for(let b=0;b<16;b++){
+  let val=0;
+  if(buf&&playing()){
+   const d=buf.getChannelData(0),rate=buf.sampleRate,start=Math.floor(t*rate),k=2*Math.cos(2*Math.PI*60*Math.pow(1.38,b)/rate);
+   let q1=0,q2=0;for(let n=0;n<1024;n++){const q=(d[start+n]||0)+k*q1-q2;q2=q1;q1=q}
+   val=Math.min(1,Math.pow(Math.sqrt(Math.max(0,q1*q1+q2*q2-k*q1*q2))/256,.5)*1.4);
+  }
+  bars[b]+=(val-bars[b])*.35;
+ }
+}
+function video(t,x,y,w,h,r){
+ g.save();rr(x,y,w,h,r);g.clip();
+ g.fillStyle='#0d0d10';g.fillRect(x,y,w,h);
+ if(v.videoWidth){
+  const s=(S.fit=='cover'?Math.max:Math.min)(w/v.videoWidth,h/v.videoHeight)*S.zoom,vw=v.videoWidth*s,vh=v.videoHeight*s;
+  g.globalAlpha=Math.min(1,(performance.now()-vStart)/900);if(S.bw)g.filter='grayscale(1) contrast(1.25)';
+  g.drawImage(v,x+(w-vw)/2+S.x*Math.max(Math.abs(vw-w)/2,w/4),y+(h-vh)/2+S.y*Math.max(Math.abs(vh-h)/2,h/4),vw,vh);
+  g.filter='none';
+ }else{g.textAlign='center';text('Ваше аниме-видео',x+w/2,y+h/2,20,'#666');g.textAlign='left'}
+ g.globalAlpha=1;g.fillStyle=`rgba(0,0,0,${S.dim})`;g.fillRect(x,y,w,h);
+ const sh=g.createLinearGradient(x,y,x+w,y+h);sh.addColorStop(0,'#ffffff1c');sh.addColorStop(.35,'#0000');g.fillStyle=sh;g.fillRect(x,y,w,h);
+ g.restore();
+ if(r){rr(x,y,w,h,r);g.lineWidth=1.5;g.strokeStyle='#ffffff40';g.stroke()}
+}
+function backdrop(ms){
+ const pulse=bars.reduce((p,c)=>p+c,0)/16;
+ const hz=340,vx=730;
+ for(let k=0;k<7;k++){
+  const y0=hz+(DH-hz)*(k/7)**1.9,y1=hz+(DH-hz)*((k+1)/7)**1.9,s0=(y0-hz)/(DH-hz),s1=(y1-hz)/(DH-hz);
+  for(let c=-7;c<7;c++)if((c+k)&1){g.beginPath();g.moveTo(vx+c*150*s0,y0);g.lineTo(vx+(c+1)*150*s0,y0);g.lineTo(vx+(c+1)*150*s1,y1);g.lineTo(vx+c*150*s1,y1);g.fillStyle=`rgba(255,255,255,${.012+.07*s1**.8})`;g.fill()}
+ }
+ g.save();g.globalCompositeOperation='lighter';g.strokeStyle=S.hi;g.lineCap='round';
+ for(let n=0;n<6;n++)for(const [lw,al] of [[46,.05],[16,.12+pulse*.2],[4,.3]]){
+  g.lineWidth=lw+n*2;g.globalAlpha=al;g.beginPath();
+  for(let x=420;x<=DW+20;x+=16){const y=60+n*55+Math.sin(x/95+ms/1300+n*1.3)*32+(x-420)*(.12-n*.025);x>420?g.lineTo(x,y):g.moveTo(x,y)}
+  g.stroke();
+ }
+ g.restore();
+}
+// Текст: плавная караоке-заливка, соседние строки размыты
+let shift=0,lastCur=0;
+function layout(l,w,size){
+ const words=l.t.split(/\s+/).filter(Boolean),total=words.join('').length||1,out=[];let x=0,row=0,done=0;
+ words.forEach((word,n)=>{
+  const key=n===words.length-1,fs=key?size*1.12:size;F(fs);const ww=g.measureText(word).width;
+  if(x+ww>w&&x>0){row++;x=0}
+  out.push({word,x,row,ww,fs,key,a:done/total,b:(done+=word.length)/total});x+=ww+size*.3;
+ });
+ return{out,h:(row+1)*size*1.28+size*.8};
+}
+function word(wd,x,y,frac,act,alpha,blur){
+ const col=wd.key?S.hi:'#9a9aa2';
+ g.save();F(wd.fs);
+ const put=(c,a,glow)=>{g.globalAlpha=a;g.fillStyle=c;
+  if(blur>.5){g.shadowColor=c;g.shadowBlur=blur*2*SC;g.shadowOffsetX=6000;g.fillText(wd.word,x-6000/SC,y)}
+  else{g.shadowColor=S.hi;g.shadowBlur=glow?24*SC:0;g.fillText(wd.word,x,y)}};
+ put(col,alpha*(act?.55:1),false);
+ if(act&&frac>0){g.beginPath();g.rect(x-6,y-wd.fs,wd.ww*frac+6,wd.fs*2);g.clip();put(wd.key?S.hi:'#fff',1,wd.key)}
+ g.restore();
+}
+function lyrics(t,x0,anchor,w,size){
+ const cur=S.lines.findIndex((l,i)=>t<(S.lines[i+1]?.s??1e9));if(cur<0)return;
+ const lay=i=>layout(S.lines[i],w,size);
+ if(cur!==lastCur){shift+=cur>lastCur?lay(Math.min(lastCur,S.lines.length-1)).h:-lay(cur).h;lastCur=cur;if(Math.abs(shift)>300)shift=0}
+ shift*=.9;
+ g.save();g.beginPath();g.rect(x0-20,anchor-size*3,w+60,DH);g.clip();
+ g.textBaseline='middle';
+ for(let i=Math.max(0,cur-3);i<Math.min(S.lines.length,cur+7);i++){
+  const L=lay(i),l=S.lines[i],dd=i-cur;
+  let top=anchor+shift;
+  if(dd>0)for(let k=cur;k<i;k++)top+=lay(k).h;else for(let k=i;k<cur;k++)top-=lay(k).h;
+  const alpha=dd==0?1:dd<0?Math.max(.1,.42+dd*.12):Math.max(.1,.5-dd*.1),blur=dd==0?0:Math.min(5,1.4+Math.abs(dd)*1.1);
+  const p=(t-l.s)/((l.e-l.s)*.92||1);
+  for(const wd of L.out){
+   const f=Math.max(0,Math.min(1,(p-wd.a)/(wd.b-wd.a||1)));
+   word(wd,x0+wd.x,top+wd.row*size*1.28+size*.64,f,dd==0,alpha,blur);
+  }
+ }
+ g.restore();
+}
+function frame(ms=0){
+ const t=now(),d=(rec&&buf?buf.duration:length())||0,k=d?Math.min(1,t/d):0,wide=S.ui;
+ const w=wide?1280:720,h=wide?720:1280;
+ if(cv.width!==w){cv.width=w;cv.height=h;cv.style.aspectRatio=w+'/'+h}
+ cv.classList.toggle('wide',wide);W=w;H=h;SC=wide?1.25:1;DW=W/SC;DH=H/SC;
+ g.setTransform(SC,0,0,SC,0,0);g.textBaseline='middle';g.textAlign='left';g.globalAlpha=1;
+ g.fillStyle='#030304';g.fillRect(0,0,DW,DH);spectrum(t);
+ const name=a.dataset.name||'Ваш трек',sub=v.dataset.name||'Anime edit',pl=playing();
+ if(wide){
+  backdrop(ms);
+  const dt=new Date();
+  text(dt.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}),38,25,17,'#fff',700);text(dt.toLocaleDateString('ru',{weekday:'short',day:'numeric',month:'short'}),88,26,14,'#fff',500);
+  rr(405,8,215,40,20);g.fillStyle='#000';g.fill();
+  rr(414,15,26,26,7);g.fillStyle=S.hi;g.fill();F(12);g.fillStyle='#fff';g.fillText(short(name,100),448,22,100);F(10,500);g.fillStyle='#888';g.fillText(short(sub,100),448,36,100);
+  bars.slice(0,6).forEach((b,i)=>{g.fillStyle=S.hi;g.fillRect(566+i*7,28-(3+b*12),4,6+b*24)});
+  g.fillStyle='#34c759';rr(972,19,26,13,4);g.fill();
+  g.save();g.shadowColor='#000';g.shadowBlur=40*SC;video(t,68,60,349,180,22);g.restore();
+  // плеер
+  card(48,248,389,107);
+  F(19);text(short(name,200),66,277,19,'#fff',800,200);
+  const nw=Math.min(g.measureText(short(name,200)).width,200);
+  pill(66+nw+8,268,16,16,'#ffffff30','E',10,'#ddd');pill(66+nw+30,268,46,16,'#f2c94c55','LYRICS',9,'#f2c94c');
+  text(short(sub,200),66,295,13,'#9a9aa2',500,200);
+  g.beginPath();g.arc(378,274,12,0,7);g.fillStyle='#d1a22b66';g.fill();text('★',372,274,14,'#f2c94c');
+  g.beginPath();g.arc(410,274,12,0,7);g.fillStyle='#ffffff26';g.fill();text('•••',402,274,9,'#fff');
+  g.fillStyle='#ffffff2e';rr(66,306,351,4,2);g.fill();g.fillStyle='#fff';rr(66,306,Math.max(4,351*k),4,2);g.fill();g.beginPath();g.arc(66+351*k,308,4,0,7);g.fill();
+  text(fmt(t),66,321,11,'#9a9aa2',600);g.textAlign='right';text('-'+fmt(Math.max(0,d-t)),417,321,11,'#9a9aa2',600);g.textAlign='left';
+  g.fillStyle='#fff';g.beginPath();g.moveTo(68,334);g.lineTo(73,334);g.lineTo(78,330);g.lineTo(78,346);g.lineTo(73,342);g.lineTo(68,342);g.fill();
+  g.fillStyle='#ffffff2e';rr(84,337,62,3,2);g.fill();g.fillStyle='#fff';rr(84,337,62*a.vol,3,2);g.fill();
+  tri(193,338,9,-1);tri(180,338,9,-1);tri(262,338,9,1);tri(275,338,9,1);
+  if(pl){g.fillRect(221,327,6,22);g.fillRect(232,327,6,22)}else tri(222,338,12,1);
+  g.strokeStyle='#fff';g.lineWidth=2;rr(372,330,16,14,4);g.stroke();rr(399,330,18,13,3);g.stroke();
+  // виджеты
+  card(48,367,190,171);card(248,367,189,171);
+  g.fillStyle='#f2a93b';g.beginPath();g.moveTo(66,380);g.lineTo(71,386);g.lineTo(66,392);g.lineTo(61,386);g.fill();
+  text('Ритм',78,387,13,'#e6e6ea',700);text('#1',216,387,12,'#f2a93b',800);
+  text(Math.floor(t*47000+(pl?0:0)).toLocaleString('ru'),63,424,27,'#fff',800);text('ударов под звук',63,448,11,'#8a8a92',500);
+  for(let i=0;i<14;i++){
+   const hh=10+i*3.4+bars[i%16]*14,x=62+i*12.2,y=506-hh,gr=g.createLinearGradient(0,y,0,506);gr.addColorStop(0,i>6?'#fff':'#9a9aa2');gr.addColorStop(1,i>6?S.hi:'#3a3a40');
+   g.fillStyle=gr;rr(x,y,8,hh,2);g.fill();
+  }
+  text('Главный тренд',63,523,11,'#f2a93b',700);
+  text('♥',266,387,13,S.hi);text('Прогресс',282,387,13,'#e6e6ea',700);g.textAlign='right';text('Сейчас',424,387,11,'#8a8a92',500);g.textAlign='left';
+  g.lineCap='round';g.lineWidth=9;g.strokeStyle='#ffffff1f';g.beginPath();g.arc(342,447,38,0,7);g.stroke();
+  g.save();g.strokeStyle=S.hi;g.shadowColor=S.hi;g.shadowBlur=14*SC;g.beginPath();g.arc(342,447,38,-1.57,-1.57+Math.max(.02,k)*6.283);g.stroke();g.restore();
+  g.textAlign='center';text(Math.round(k*100)+'%',342,448,21,'#fff',800);
+  pill(310,482,64,19,'#ffffff1a',pl?'Играет':'Пауза',10,'#fff');text('Состояние',342,520,10,'#8a8a92',500);g.textAlign='left';
+  // текст песни
+  text('▤',483,76,12,'#8a8a92');text('Текст песни',498,76,12,'#8a8a92',600);F(12,600);pill(498+g.measureText('Текст песни').width+8,69,30,14,'#ffffff26','LIVE',8,'#ddd');
+  const lw=g.createLinearGradient(0,0,0,DH);lyrics(t+S.off,483,118,520,S.size*.74);
+ }else{
+  video(t,0,0,DW,DH,0);
+  const sh=g.createLinearGradient(0,DH*.45,0,DH);sh.addColorStop(0,'#0000');sh.addColorStop(1,'#000c');g.fillStyle=sh;g.fillRect(0,DH*.45,DW,DH*.55);
+  lyrics(t+S.off,40,H*+S.pos-S.size,640,S.size);
+ }
+ if(S.flash&&pl){const tt=t+S.off,l=S.lines.find(l=>tt>=l.s&&tt<l.s+.3);if(l){g.fillStyle=`rgba(0,0,0,${.45*(1-(tt-l.s)/.3)})`;g.fillRect(0,0,DW,DH)}}
+ $('#play').textContent=pl?'❚❚ Pause':'▶ Play';
+ $('#cur').textContent=fmt(t);$('#dur').textContent=fmt(d);
+ if(document.activeElement!==$('#seek'))$('#seek').value=k*1000;
+ requestAnimationFrame(frame);
+}
+$('#seek').onchange=e=>e.target.blur();
+// Автораспознавание слов (Whisper в браузере) и сборка строк
+function groupWords(words){
+ const lines=[];let cur=[];
+ const flush=()=>{if(!cur.length)return;lines.push({t:cur.map(w=>w.w).join(' '),s:+cur[0].s.toFixed(2),e:+(cur.at(-1).e+.15).toFixed(2)});cur=[]};
+ for(const w of words){
+  const last=cur.at(-1);
+  if(last&&(w.s-last.e>.7||cur.length>=6||cur.map(x=>x.w).join(' ').length>30||/[.!?…]$/.test(last.w)))flush();
+  cur.push(w);
+ }
+ flush();
+ lines.forEach((l,i)=>{const n=lines[i+1];if(n&&l.e>n.s)l.e=n.s});
+ return lines;
+}
+async function toMono16k(b){
+ const len=Math.ceil(b.duration*16000),oc=new OfflineAudioContext(1,len,16000),src=oc.createBufferSource();
+ src.buffer=b;src.connect(oc.destination);src.start();
+ return (await oc.startRendering()).getChannelData(0);
+}
+$('[data-k=off]').addEventListener('input',e=>$('#offv').textContent=(+e.target.value).toFixed(2));$('#offv').textContent=(+S.off).toFixed(2);
+// Режим «слушать песню»: браузер слышит звук и записывает слова с временем
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let live=null;
+$('#live').onclick=()=>{
+ const m=$('#asrmsg'),btn=$('#live');
+ if(live){live.stop();return}
+ if(!SR){m.textContent='Этот браузер не умеет слушать. Откройте файл в Safari или Chrome.';return}
+ if(!buf){m.textContent='Сначала загрузите музыку во вкладке «Файлы».';return}
+ const codes={russian:'ru-RU',english:'en-US',japanese:'ja-JP'},LAT=.6;
+ const rec=new SR(),starts={},lines=[];let on=true,sess=0;
+ rec.continuous=true;rec.interimResults=true;rec.lang=codes[$('#lang').value]||navigator.language;
+ rec.onresult=e=>{
+  for(let i=e.resultIndex;i<e.results.length;i++){
+   const r=e.results[i],txt=r[0].transcript.trim(),key=sess+'_'+i;
+   if(!txt)continue;
+   if(starts[key]==null)starts[key]=Math.max(0,now()-LAT);
+   m.textContent='🎙 '+txt;
+   if(r.isFinal&&!starts['d'+key]){
+    starts['d'+key]=1;
+    const ws=txt.split(/\s+/),st=starts[key],en=Math.max(st+.6,now()-.1),tot=ws.join('').length||1;let c=0;
+    lines.push(...groupWords(ws.map(w=>{const a=st+(en-st)*c/tot;c+=w.length;return{w,s:a,e:st+(en-st)*c/tot}})));
+   }
+  }
+ };
+ rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){m.textContent='Нет доступа к микрофону. Разрешите его в настройках Safari для этого сайта.';on=false}};
+ rec.onend=()=>{if(on){sess++;try{rec.start()}catch(x){}}};
+ const finish=()=>{
+  on=false;clearInterval(poll);try{rec.stop()}catch(x){}a.pause();live=null;btn.textContent='🎙 Слушать песню и писать субтитры';
+  if(lines.length){lines.forEach((l,i)=>{const n=lines[i+1];if(n&&l.e>n.s)l.e=n.s});S.lines=lines;tapIdx=0;save();renderLines();m.textContent='Готово: '+lines.length+' строк. Включите Play и подправьте «Сдвиг».'}
+  else if(!/микрофон/.test(m.textContent))m.textContent='Слов не услышано. Сделайте звук погромче, без наушников, и попробуйте ещё раз.';
+ };
+ const poll=setInterval(()=>{if(on&&a.paused)finish()},500);
+ live={stop:finish};
+ try{rec.start()}catch(x){m.textContent='Не удалось включить прослушивание: '+x.message;live=null;clearInterval(poll);return}
+ a.pause();a.currentTime=0;syncVideo(0);toggle();
+ btn.textContent='⏹ Остановить и сохранить субтитры';m.textContent='🎙 Слушаю…';
+};
+// Каталог: файлы лежат рядом с index.html, зритель просто выбирает
+let tracks=[];
+function syncControls(){$$('[data-k]').forEach(el=>{const k=el.dataset.k;el[el.type==='checkbox'?'checked':'value']=S[k]});v.loop=S.loop;$('#offv').textContent=(+S.off).toFixed(2)}
+async function loadCatalog(){
+ const box=$('#cat'),m=$('#catmsg');
+ try{
+  const r=await fetch('tracks.json',{cache:'no-cache'});if(!r.ok)throw 0;
+  const j=await r.json();tracks=Array.isArray(j)?j:j.tracks;
+  if(j.viewerOnly)$$('#tabs button:not([data-t="0"])').forEach(b=>b.style.display='none');
+  if(!tracks||!tracks.length)throw 0;
+ }catch(e){m.textContent='Каталога нет: рядом с index.html не найден tracks.json (или файл открыт не по ссылке на сайт). Можно пользоваться вкладкой «Файлы».';$$('#tabs button')[1].click();return}
+ m.textContent='Выберите песню:';
+ tracks.forEach((t,i)=>{const b=document.createElement('button');b.className='trk';b.innerHTML='<b></b><small></small>';b.firstChild.textContent=t.title;b.lastChild.textContent=t.artist||'';b.onclick=()=>playTrack(i);box.append(b)});
+}
+async function playTrack(i){
+ const t=tracks[i],m=$('#catmsg');if(rec)return;
+ const c=context();c.resume();const u=c.createBufferSource();u.buffer=c.createBuffer(1,1,22050);u.connect(c.destination);u.start(0); // разблокировка звука на iPhone
+ a.pause();v.pause();buf=null;a.pos=0;m.textContent='Загружаю «'+t.title+'»…';
+ try{
+  vFile=null;a.dataset.name=t.title;v.dataset.name=t.artist||'';
+  if(t.video){v.muted=true;v.src=t.video;v.load();vStart=performance.now();v.play().catch(()=>{})}
+  const ar=await fetch(t.audio||t.video);if(!ar.ok)throw new Error('нет файла '+(t.audio||t.video));const data=await ar.arrayBuffer();
+  buf=await new Promise((ok,no)=>c.decodeAudioData(data,ok,no));
+ }catch(e){m.textContent='Не получилось загрузить: '+(e.message||'ошибка');return}
+ try{
+  let j={lines:t.lines};if(t.lyrics){const lr=await fetch(t.lyrics);if(!lr.ok)throw new Error('нет файла '+t.lyrics);j=parseLyrics(await lr.text())}
+  if(j.lines)S.lines=j.lines;S.off=j.off??t.off??0;
+ }catch(e){m.textContent='Музыка есть, а субтитры не прочитались: '+e.message}
+ for(const k of['hi','color','size','zoom','x','y','fit','bw','dim','ui','loop','flash'])if(t[k]!==undefined)S[k]=t[k];
+ syncControls();renderLines();tapIdx=0;a.pause();a.currentTime=0;syncVideo(0);toggle();
+ if(!/Музыка есть/.test(m.textContent))m.textContent='▶ '+t.title;
+}
+let asrBusy=false;
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+if(IOS){$('#mdl').value='tiny';$('#span').value='30'}
+$('#asr').onclick=async()=>{
+ const m=$('#asrmsg'),btn=$('#asr');
+ if(asrBusy)return;
+ if(!buf){m.textContent='Сначала загрузите музыку во вкладке «Файлы».';return}
+ asrBusy=true;btn.disabled=true;
+ try{
+  m.textContent='Готовлю звук…';
+  let audio=await toMono16k(buf);const lim=+$('#span').value;if(lim)audio=audio.slice(0,lim*16000);
+  m.textContent='Загружаю распознавание…';
+  const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+  const gpu=!!navigator.gpu&&!IOS; // на iPhone видеокарта нестабильна
+  try{const {env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');env.backends.onnx.wasm.numThreads=1}catch(e){}
+  const asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-'+$('#mdl').value+'_timestamped',{
+   device:gpu?'webgpu':'wasm',dtype:gpu?{encoder_model:'fp32',decoder_model_merged:'q4'}:'q8',
+   progress_callback:p=>{if(p.status==='progress')m.textContent='Скачиваю модель: '+Math.round(p.progress)+'%'}
+  });
+  m.textContent='Слушаю песню… это может занять пару минут. Не закрывайте страницу.';
+  const lang=$('#lang').value;
+  const out=await asr(audio,{...(lang&&{language:lang}),task:'transcribe',return_timestamps:'word',chunk_length_s:30,stride_length_s:5});
+  const words=(out.chunks||[]).map(c=>({w:c.text.trim(),s:c.timestamp[0]??0,e:c.timestamp[1]??(c.timestamp[0]+.5)})).filter(x=>x.w);
+  if(!words.length)throw new Error('слова не найдены. Возможно, в треке нет внятного вокала');
+  try{await asr.dispose()}catch(e){}
+  S.lines=groupWords(words);tapIdx=0;save();renderLines();
+  m.textContent='Готово: '+S.lines.length+' строк. Включите Play и проверьте, ошибки поправьте ниже.';
+ }catch(e){
+  m.textContent='Не получилось: '+(e.message||e)+'. Нужен интернет и браузер Safari или Chrome (не окно предпросмотра).';
+ }
+ asrBusy=false;btn.disabled=false;
+};
+renderLines();frame();loadCatalog();
+</script>
+</body>
+</html>
